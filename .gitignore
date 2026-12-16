@@ -1,0 +1,8 @@
+config.json
+status
+attempts
+last-login
+.DS_Store
+*.app/
+work/
+.env
