@@ -6,3 +6,10 @@ last-login
 *.app/
 work/
 .env
+
+settings.json
+legacy
+device
+history
+attempts-v1
+*.zip

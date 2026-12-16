@@ -1,7 +1,4 @@
 import SwiftUI
-let home = FileManager.default.homeDirectoryForCurrentUser
-let folder = home.appendingPathComponent("Library/Application Support/SZUTAutoLogin")
-let serviceID = "local.SZUT.AutoLogin"
 let domain = "gui/\(getuid())"
 let job = domain + "/" + serviceID
 func ctl(_ args:String...) -> Bool {
@@ -12,53 +9,91 @@ func ctl(_ args:String...) -> Bool {
  p.standardError = FileHandle.nullDevice
  do {try p.run();p.waitUntilExit();return p.terminationStatus == 0} catch{return false}
 }
+let plist=home.appendingPathComponent("Library/LaunchAgents/"+serviceID+".plist")
+func start()throws {
+ let args:[String:Any]=["Label":serviceID,"ProgramArguments":[Bundle.main.executableURL!.path,"--check"],"RunAtLoad":true,"StartInterval":20]
+ try fm.createDirectory(at:plist.deletingLastPathComponent(),withIntermediateDirectories:true)
+ try PropertyListSerialization.data(fromPropertyList:args,format:.xml,options:0).write(to:plist,options:.atomic)
+ _=ctl("bootout",job)
+ guard ctl("enable",job),ctl("bootstrap",domain,plist.path) else{throw Failure.unavailable}
+}
 final class Model: ObservableObject {
- @Published var active = false
- @Published var status = ""
- @Published var last = ""
- @Published var note = ""
+ @Published var active=false
+ @Published var status=""
+ @Published var history=""
+ @Published var note=""
+ @Published var account=Config.load()?.account ?? ""
+ @Published var provider=Config.load()?.provider ?? "移动"
+ @Published var password=""
+ @Published var consent=Config.load() != nil
+ func refresh(){
+ active=ctl("print",job)
+ status=read("status")
+ history=read("history")
+ if history.isEmpty {history=read("last-login")}
+ }
+ func save(){
+ let user=account.trimmingCharacters(in:.whitespacesAndNewlines)
+ guard !user.isEmpty,consent else{note="请填写账号并确认 HTTP 风险";return}
+ guard !password.isEmpty || Config.load()?.account==user else{note="新账号需要填写密码";return}
+ guard key(user,password) != nil else{note="无法访问钥匙串，请重新输入密码";return}
+ password=""
+ do {
+ try Config(account:user,provider:provider).save()
+ try start()
+ note="设置已保存，自动认证已开启"
+ }catch{note="请检查应用位置和系统登录项权限"}
+ refresh()
+ }
 }
 struct Panel: View {
- @ObservedObject var model:Model
- var active:Bool {model.active}
- var note:String {model.note}
- func read(_ name:String)->String {
- (try? String(contentsOf:folder.appendingPathComponent(name),encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)) ?? "暂无记录"
- }
- func refresh(){
- model.active = ctl("print",job)
- model.status = read("status")
- model.last = read("last-login")
- }
+ @ObservedObject var m:Model
  var body: some View {
- VStack(alignment:.leading,spacing:20){
- HStack(spacing:14){
- Image(systemName:"wifi.circle.fill").font(.system(size:52)).foregroundStyle(active ? Color.teal : Color.secondary)
- VStack(alignment:.leading){Text("SZUT 校园网").font(.title.bold());Text("中国移动 · 每 20 秒检测一次").foregroundStyle(.secondary)}
+ VStack(alignment:.leading,spacing:15){
+ HStack{
+ Image(systemName:"wifi.circle.fill").font(.system(size:46)).foregroundStyle(Color.teal)
+ VStack(alignment:.leading){Text("SZUT 校园网").font(.title.bold());Text("每 20 秒检测一次").foregroundStyle(.secondary)}
  Spacer()
- Text(active ? "自动认证已开启":"已暂停").foregroundStyle(active ? Color.green : Color.secondary)
+ Text(m.active ? "● 自动认证已开启":"已暂停").foregroundStyle(m.active ? Color.green : Color.secondary)
  }
  GroupBox {
- Grid(alignment:.leading,horizontalSpacing:24,verticalSpacing:14){
- GridRow{Text("最近检测").foregroundStyle(.secondary);Text(model.status)}
- GridRow{Text("最近认证").foregroundStyle(.secondary);Text(model.last)}
- }.frame(maxWidth:.infinity,alignment:.leading).padding(10)
+ Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:12){
+ GridRow{Text("账号");TextField("校园网账号",text:$m.account)}
+ GridRow{Text("密码");SecureField("已保存时留空可沿用原密码",text:$m.password)}
+ GridRow{Text("服务商");Picker("",selection:$m.provider){ForEach(providers,id:\.self){Text($0)}}.labelsHidden().pickerStyle(.segmented)}
+ }.textFieldStyle(.roundedBorder).padding(10)
  }
- Text(note.isEmpty ? "关闭窗口后，后台服务会保持当前设置。" : note).font(.callout).foregroundStyle(.secondary)
+ Toggle("允许通过 HTTP 提交密码，存在被截获风险（停止请点暂停）",isOn:$m.consent).disabled(m.active).font(.callout)
+ HStack{
+ Text(m.note).foregroundStyle(.secondary).font(.callout)
+ Spacer()
+ Button("保存并开启",action:m.save).disabled(!m.consent).buttonStyle(.borderedProminent)
+ }
+ Divider()
+ Text(m.status.isEmpty ? "等待检测":m.status).monospacedDigit()
+ Text("认证记录").font(.headline)
+ ScrollView{Text(m.history.isEmpty ? "暂无认证记录":m.history).monospacedDigit().lineSpacing(6).frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled)}.frame(height:94)
  HStack{
  Button("打开记录文件夹"){NSWorkspace.shared.open(folder)}
  Spacer()
- Button(active ? "暂停自动认证":"开启自动认证"){
- let was = active
- let ok = was ? (ctl("disable",job) && ctl("bootout",job)) : (ctl("enable",job) && ctl("bootstrap",domain,home.appendingPathComponent("Library/LaunchAgents/"+serviceID+".plist").path))
- refresh()
- model.note = ok && active != was ? "" : "切换失败，请检查系统设置中的登录项。"
+ Button(m.active ? "暂停自动认证":"恢复自动认证"){
+ if m.active {_=ctl("disable",job);_=ctl("bootout",job);m.note=""}
+ else if Config.load() != nil && m.consent {do{try start();m.note=""}catch{m.note="启动失败"}}else{m.note="请先保存设置"}
+ m.refresh()
  }
- Button("立即检测"){model.note = ctl("kickstart",job) ? "已请求检测，请查看最近检测时间。" : "检测请求失败"}.buttonStyle(.borderedProminent).disabled(!active)
+ Button("立即检测"){m.note=ctl("kickstart",job) ? "已请求检测":"检测失败"}.disabled(!m.active)
  }
- }.padding(26).frame(width:500).onAppear{refresh()}.onReceive(Timer.publish(every:4,on:.main,in:.common).autoconnect()){_ in refresh()}
+ }.padding(24).frame(width:530).onAppear{m.refresh()}.onReceive(Timer.publish(every:5,on:.main,in:.common).autoconnect()){_ in m.refresh()}
  }
 }
 @main struct Campus: App {
- var body: some Scene {Window("SZUT 校园网认证",id:"main"){Panel(model:Model())}.windowResizability(.contentSize)}
+ init(){
+ try? fm.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+ if CommandLine.arguments.contains("--check"){
+ let msg=(try? check()) ?? "网络或认证服务暂不可用"
+ try? write("status",stamp()+"   "+msg)
+ exit(0)
+ }
+ }
+ var body:some Scene {Window("SZUT 校园网认证",id:"main"){Panel(m:Model())}.windowResizability(.contentSize)}
 }

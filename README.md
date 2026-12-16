@@ -1,14 +1,15 @@
-# SZUT 校园网认证 · macOS
+# SZUT 校园网认证
 
-旧版源码归档，包含 Chrome 直连启动脚本、Node.js 自动认证服务、launchd 模板、SwiftUI 管理窗口和图标生成源码。
+[下载 Mac ARM 版](https://github.com/xiaoxiaoshibw/SZUT-Wi-Fi-connection/releases/latest)
 
-## 恢复配置
+适用于 Apple Silicon（M 系列），macOS 14 或更新版本。下载 SZUT-Mac-arm64.zip，解压后先将应用移至“应用程序”，再打开并填写账号、密码和服务商，确认风险后选择“保存并开启”。无需 Node.js。
 
-1. 在本机创建 ~/Library/Application Support/SZUTAutoLogin 目录，将 login.cjs 和 config.example.json 放进去。把示例改名为 config.json，填写自己的学号和校园认证跳转网址中的 ssid、wlanacname、mac 参数。不要分享完整认证网址。
-2. 在 macOS 钥匙串中创建密码项目，名称为 local.SZUT.AutoLogin，账户为学号。脚本使用系统 security 命令读取密码。
-3. 将模板中的 __HOME__ 替换为主目录绝对路径，核对 Node.js 可执行文件路径。去掉 .template 后放入 ~/Library/LaunchAgents，重新登录系统加载。已有服务时先备份原配置，避免重复加载。
-4. 可选管理界面使用 SwiftUI。用 swiftc -parse-as-library App.swift -o SZUT 编译，将可执行文件放入应用包 Contents/MacOS，Info.plist 放入 Contents。icon.swift 在项目根目录有 work 文件夹时生成图标 PNG，可转为 Contents/Resources/Campus.icns。
+密码存入 macOS 钥匙串，保留最近 50 次认证结果。学校门户采用 HTTP，密码可能被截获。仅在可信网络使用。此版本使用本地签名，未经 Apple 公证，系统可能阻止打开。旧版用户请先暂停旧服务，再替换应用并保存设置。
 
-## 限制
+## 运行与构建
 
-默认使用 en0 和移动服务，每 20 秒检测一次。认证门户使用 HTTP，网络标识检查无法验证服务器身份，密码可能被截获。仅在可信网络且接受风险时启用。Chrome 直连窗口会绕过代理，仅用于校园认证。
+关闭窗口后，launchd 每 20 秒执行应用的 --check 模式。暂停后可以安全移除应用。配置和记录位于 ~/Library/Application Support/SZUTAutoLogin，账号保存在本地，密码单独存于钥匙串。更换账号后原钥匙串项目仍会保留。
+
+适配 en0、当前 SZUT 门户与无线控制器，首次成功后绑定门户返回的设备标识。网络参数变化可能导致停止认证。HTTP 标识检查不能验证服务器身份。连续失败每小时最多尝试两次。
+
+安装 Xcode 命令行工具后在 Apple Silicon 上运行 bash build.sh。原 Node.js 版见 [旧版说明](Legacy.md)。
