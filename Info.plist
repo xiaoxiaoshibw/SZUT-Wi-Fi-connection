@@ -1,0 +1,9 @@
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.szut.CampusManager</string>
+<key>CFBundleExecutable</key><string>SZUT</string>
+<key>CFBundleName</key><string>SZUT 校园网认证</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleIconFile</key><string>Campus.icns</string>
+</dict></plist>
