@@ -1,3 +1,5 @@
+<img src="Assets/Preview.png" width="128" alt="苏州工学院校园网应用图标">
+
 # SZUT 校园网认证
 
 [下载 Mac ARM 版](https://github.com/xiaoxiaoshibw/SZUT-Wi-Fi-connection/releases/latest)
