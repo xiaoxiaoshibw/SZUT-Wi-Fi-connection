@@ -3,6 +3,8 @@ set -eu
 app="work/SZUT 校园网认证.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" work/Campus.iconset
 cp Info.plist "$app/Contents/"
+clang -target arm64-apple-macos14 -Oz -Wall -fblocks Watch.c -framework IOKit -o "$app/Contents/MacOS/SZUTWatch"
+codesign -s - --force "$app/Contents/MacOS/SZUTWatch"
 swiftc -target arm64-apple-macosx14.0 -parse-as-library App.swift Worker.swift -o "$app/Contents/MacOS/SZUT"
 swift icon.swift
 for i in 16 32 128 256 512; do

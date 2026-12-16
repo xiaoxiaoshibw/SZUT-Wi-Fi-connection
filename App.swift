@@ -11,7 +11,7 @@ func ctl(_ args:String...) -> Bool {
 }
 let plist=home.appendingPathComponent("Library/LaunchAgents/"+serviceID+".plist")
 func start()throws {
- let args:[String:Any]=["Label":serviceID,"ProgramArguments":[Bundle.main.executableURL!.path,"--check"],"RunAtLoad":true,"StartInterval":20]
+ let args:[String:Any]=["Label":serviceID,"ProgramArguments":[Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("SZUTWatch").path,Bundle.main.executableURL!.path],"RunAtLoad":true,"KeepAlive":true]
  try fm.createDirectory(at:plist.deletingLastPathComponent(),withIntermediateDirectories:true)
  try PropertyListSerialization.data(fromPropertyList:args,format:.xml,options:0).write(to:plist,options:.atomic)
  _=ctl("bootout",job)
@@ -52,7 +52,7 @@ struct Panel: View {
  VStack(alignment:.leading,spacing:15){
  HStack{
  Image(systemName:"wifi.circle.fill").font(.system(size:46)).foregroundStyle(Color.teal)
- VStack(alignment:.leading){Text("SZUT 校园网").font(.title.bold());Text("每 20 秒检测一次").foregroundStyle(.secondary)}
+ VStack(alignment:.leading){Text("SZUT 校园网").font(.title.bold());Text("唤醒或网络变化时检测").foregroundStyle(.secondary)}
  Spacer()
  Text(m.active ? "● 自动认证已开启":"已暂停").foregroundStyle(m.active ? Color.green : Color.secondary)
  }
@@ -81,7 +81,7 @@ struct Panel: View {
  else if Config.load() != nil && m.consent {do{try start();m.note=""}catch{m.note="启动失败"}}else{m.note="请先保存设置"}
  m.refresh()
  }
- Button("立即检测"){m.note=ctl("kickstart",job) ? "已请求检测":"检测失败"}.disabled(!m.active)
+ Button("立即检测"){m.note=ctl("kill","SIGUSR1",job) ? "已请求检测":"检测失败"}.disabled(!m.active)
  }
  }.padding(24).frame(width:530).onAppear{m.refresh()}.onReceive(Timer.publish(every:5,on:.main,in:.common).autoconnect()){_ in m.refresh()}
  }
@@ -91,8 +91,8 @@ struct Panel: View {
  try? fm.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
  if CommandLine.arguments.contains("--check"){
  let msg=(try? check()) ?? "网络或认证服务暂不可用"
- try? write("status",stamp()+"   "+msg)
- exit(0)
+ try? write("status",stamp()+"   "+(CommandLine.arguments.dropFirst(2).first ?? "检测")+" · "+msg)
+ exit(["等待校园网连接","网络或认证服务暂不可用","未识别校园网，未提交"].contains(msg) ? 75:0)
  }
  }
  var body:some Scene {Window("SZUT 校园网认证",id:"main"){Panel(m:Model())}.windowResizability(.contentSize)}
